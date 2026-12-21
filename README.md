@@ -1,3 +1,5 @@
+<img src="Icon/logo.png" width="128" alt="WindowHop logo: a window with rabbit ears">
+
 # WindowHop
 
 Native Apple Silicon menu bar app that replaces SizeUp. Starts with SizeUp 1.7.4's default shortcuts; change them from the menu bar icon under Settings…
@@ -14,6 +16,8 @@ Native Apple Silicon menu bar app that replaces SizeUp. Starts with SizeUp 1.7.4
 A beep means the window can't be moved (for example, it is in native full screen).
 
 - `./build.sh` builds and installs to `~/Applications/WindowHop.app`.
+- The logo is drawn by `Icon/make.swift`. To regenerate it:
+  `swift Icon/make.swift build/AppIcon.iconset && iconutil -c icns build/AppIcon.iconset -o Icon/AppIcon.icns`
 - `./test.sh` runs the tests. The live window tests need Accessibility access for the terminal app you run them from.
 - Quit SizeUp while WindowHop is running, or both apps will act on the same shortcuts.
 - Hotkeys are saved in the `local.windowhop` defaults domain and survive rebuilds.

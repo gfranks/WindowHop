@@ -1,0 +1,25 @@
+# WindowHop
+
+Native Apple Silicon menu bar app that replaces SizeUp. Starts with SizeUp 1.7.4's default shortcuts; change them from the menu bar icon under Settings…
+
+| Shortcut | Action |
+| --- | --- |
+| ⌃⌥ ← / → | Move window to previous / next display |
+| ⌃⌥⌘ ← → ↑ ↓ | Left / right / top / bottom half |
+| ⌃⌥⇧ ← ↑ ↓ → | Upper left / upper right / lower left / lower right |
+| ⌃⌥⌘ M | Fill screen |
+| ⌃⌥⌘ C | Center |
+| ⌃⌥⌘ / | Snap back to the frame before the first shortcut |
+
+A beep means the window can't be moved (for example, it is in native full screen).
+
+- `./build.sh` builds and installs to `~/Applications/WindowHop.app`.
+- `./test.sh` runs the tests. The live window tests need Accessibility access for the terminal app you run them from.
+- Quit SizeUp while WindowHop is running, or both apps will act on the same shortcuts.
+- Hotkeys are saved in the `local.windowhop` defaults domain and survive rebuilds.
+
+The app is ad-hoc signed, so macOS drops its Accessibility access after a rebuild that changes the code.
+Run `tccutil reset Accessibility local.windowhop`, reopen the app and grant access again.
+
+Not included: SizeUp's Spaces shortcuts (macOS has no public API for moving windows between Spaces),
+margins and custom partition sizes.

@@ -4,6 +4,16 @@
 
 Native Apple Silicon menu bar app that replaces SizeUp. Starts with SizeUp 1.7.4's default shortcuts; change them from the menu bar icon under Settings…
 
+## Install
+
+Needs an Apple Silicon Mac on macOS 14 or later.
+
+1. Download `WindowHop.zip` from the [latest release](https://github.com/gfranks/WindowHop/releases/latest), unzip it and move the app to Applications.
+2. Open it. The app isn't notarized by Apple, so macOS blocks it the first time: go to System Settings → Privacy & Security and click **Open Anyway**.
+3. Turn on WindowHop in System Settings → Privacy & Security → Accessibility.
+
+## Shortcuts
+
 | Shortcut | Action |
 | --- | --- |
 | ⌃⌥ ← / → | Move window to previous / next display |

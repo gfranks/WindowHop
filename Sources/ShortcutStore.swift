@@ -1,7 +1,7 @@
 import AppKit
 import Carbon.HIToolbox
 
-/// The current hotkey for each entry in `shortcuts`, saved to UserDefaults when it differs from the default.
+/// The user's settings: the hotkey for each entry in `shortcuts` (saved when it differs from the default) and drag snapping.
 final class ShortcutStore: ObservableObject {
     @Published private(set) var combos: [KeyCombo?]
     @Published private(set) var message: String?
@@ -15,17 +15,33 @@ final class ShortcutStore: ObservableObject {
         }
     }
 
+    /// Off until the user asks for it, because macOS has its own edge tiling.
+    @Published var dragSnap: Bool {
+        didSet {
+            defaults.set(dragSnap, forKey: Self.dragKey)
+            onChange?()
+        }
+    }
+
     var onChange: (() -> Void)?
     private let defaults: UserDefaults
     private static let defaultsKey = "shortcuts"
+    private static let dragKey = "dragSnap"
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        dragSnap = defaults.bool(forKey: Self.dragKey)
         let saved = defaults.dictionary(forKey: Self.defaultsKey) as? [String: [Int]] ?? [:]
         combos = shortcuts.map { s in
             guard let v = saved[s.title] else { return s.defaultCombo }
             return v.count == 2 ? KeyCombo(key: v[0], modifiers: v[1]) : nil
         }
+    }
+
+    /// True when macOS also tiles windows dragged to an edge. Its switches are on unless turned off.
+    static var macOSTilesOnDrag: Bool {
+        let domain = UserDefaults(suiteName: "com.apple.WindowManager")
+        return ["EnableTilingByEdgeDrag", "EnableTopTilingByEdgeDrag"].contains { domain?.object(forKey: $0) as? Bool ?? true }
     }
 
     func record(_ event: NSEvent) {

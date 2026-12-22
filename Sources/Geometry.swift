@@ -29,6 +29,20 @@ enum Geometry {
         return CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
     }
 
+    /// The part of the display a window dropped at `p` should fill, or nil away from the edges.
+    /// Corners give quarters, the top edge fills the screen and the other edges give halves.
+    static func dragZone(at p: CGPoint, in s: CGRect, edge: CGFloat = 6, corner: CGFloat = 120) -> CGRect? {
+        let left = p.x - s.minX, right = s.maxX - p.x, top = p.y - s.minY, bottom = s.maxY - p.y
+        guard min(left, right, top, bottom) <= edge else { return nil }
+        if min(left, right) <= corner, min(top, bottom) <= corner {
+            return CGRect(x: left < right ? 0 : 0.5, y: top < bottom ? 0 : 0.5, width: 0.5, height: 0.5)
+        }
+        if left <= edge { return CGRect(x: 0, y: 0, width: 0.5, height: 1) }
+        if right <= edge { return CGRect(x: 0.5, y: 0, width: 0.5, height: 1) }
+        if top <= edge { return CGRect(x: 0, y: 0, width: 1, height: 1) }
+        return CGRect(x: 0, y: 0.5, width: 1, height: 0.5)
+    }
+
     static func center(_ size: CGSize, in r: CGRect) -> CGRect {
         CGRect(x: (r.midX - size.width / 2).rounded(), y: (r.midY - size.height / 2).rounded(),
                width: size.width, height: size.height)

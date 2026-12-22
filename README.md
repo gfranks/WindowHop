@@ -23,6 +23,19 @@ Needs an Apple Silicon Mac on macOS 14 or later.
 | ⌃⌥⌘ C | Center |
 | ⌃⌥⌘ / | Snap back to the frame before the first shortcut |
 
+## Drag to snap
+
+Turn on **Snap windows dragged to a screen edge** in Settings…, then drop a window on an edge:
+
+| Drop at | Result |
+| --- | --- |
+| Left / right / bottom edge | Left / right / bottom half |
+| Top edge | Fill screen |
+| Corner | That quarter |
+
+A preview shows where the window will land. macOS 15 and later tile dragged windows too, so turn off the
+"Drag windows to…" tiling options in System Settings → Desktop & Dock, or both will act on the same drag.
+
 A beep means the window can't be moved (for example, it is in native full screen).
 
 - `./build.sh` builds and installs to `~/Applications/WindowHop.app`.

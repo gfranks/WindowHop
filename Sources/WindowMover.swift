@@ -47,6 +47,22 @@ final class WindowMover {
         return true
     }
 
+    /// Fills `unit` of `display` with the window of `pid` that is at `frame`. `before` is where Snap Back returns it to.
+    func snap(pid: pid_t, frame: CGRect, to unit: CGRect, of display: CGRect, before: CGRect) -> Bool {
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 1)
+        let windows = [element(app, kAXFocusedWindowAttribute)].compactMap { $0 }
+            + (value(app, kAXWindowsAttribute) as? [AXUIElement] ?? [])
+        guard let window = windows.first(where: { self.frame(of: $0).map { Self.near($0, frame) } ?? false }),
+              bool(window, "AXFullScreen") != true else { return false }
+        let resizable = isSettable(window, kAXSizeAttribute)
+        let zone = Geometry.fraction(unit, of: display)
+        let target = resizable ? zone : Geometry.center(frame.size, in: zone)
+        guard let result = withoutAnimation(app, { move(window, to: target, within: display, resizable: resizable) }) else { return false }
+        remember(window, action: .fill(unit), before: before, after: result)
+        return true
+    }
+
     /// Usable area of every display (menu bar and Dock excluded), left to right.
     static func displays() -> [CGRect] {
         guard let primary = NSScreen.screens.first else { return [] }
@@ -86,10 +102,13 @@ final class WindowMover {
     private func remember(_ window: AXUIElement, action: Action, before: CGRect, after: CGRect) {
         let old = history.firstIndex { CFEqual($0.window, window) }.map { history.remove(at: $0) }
         if case .snapBack = action { return }
-        let untouched = old.map { abs($0.last.minX - before.minX) < 2 && abs($0.last.minY - before.minY) < 2
-            && abs($0.last.width - before.width) < 2 && abs($0.last.height - before.height) < 2 } ?? false
+        let untouched = old.map { Self.near($0.last, before) } ?? false
         history.append(History(window: window, original: untouched ? old!.original : before, last: after))
         if history.count > 100 { history.removeFirst() }
+    }
+
+    private static func near(_ a: CGRect, _ b: CGRect) -> Bool {
+        abs(a.minX - b.minX) < 2 && abs(a.minY - b.minY) < 2 && abs(a.width - b.width) < 2 && abs(a.height - b.height) < 2
     }
 
     // MARK: - Accessibility attributes

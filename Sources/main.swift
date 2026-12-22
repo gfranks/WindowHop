@@ -3,6 +3,7 @@ import ServiceManagement
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let mover = WindowMover()
+    private lazy var dragSnapper = DragSnapper(mover: mover)
     private var hotKeys: HotKeys!
     private var statusItem: NSStatusItem!
     private let store = ShortcutStore()
@@ -12,9 +13,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidFinishLaunching(_: Notification) {
         hotKeys = HotKeys { [weak self] in self?.run($0) }
-        store.onChange = { [weak self] in self?.applyShortcuts() }
+        store.onChange = { [weak self] in self?.applySettings() }
         buildMenu()
-        applyShortcuts()
+        applySettings()
         promptForAccess()
     }
 
@@ -23,7 +24,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !mover.perform(shortcuts[index].action) { NSSound.beep() }
     }
 
-    private func applyShortcuts() {
+    private func applySettings() {
+        dragSnapper.isEnabled = store.dragSnap
         if store.recording != nil {
             hotKeys.unregisterAll()
         } else {

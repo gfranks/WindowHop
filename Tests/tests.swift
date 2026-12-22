@@ -21,6 +21,14 @@ check("fixed-size window keeps size and corner", near(Geometry.transfer(fixed, f
 check("picks display with most overlap", Geometry.displayIndex(for: CGRect(x: -100, y: 200, width: 900, height: 500), in: [b, a]) == 1)
 check("off-screen window finds nearest", Geometry.displayIndex(for: CGRect(x: -5000, y: 200, width: 90, height: 50), in: [b, a]) == 0)
 
+let screen = CGRect(x: -2560, y: 100, width: 2560, height: 1600)
+func zone(_ x: CGFloat, _ y: CGFloat) -> CGRect? { Geometry.dragZone(at: CGPoint(x: screen.minX + x, y: screen.minY + y), in: screen) }
+check("drag zone: middle is none", zone(1280, 800) == nil && zone(20, 800) == nil && zone(60, 60) == nil)
+check("drag zone: sides", zone(0, 800) == CGRect(x: 0, y: 0, width: 0.5, height: 1) && zone(2560, 800) == CGRect(x: 0.5, y: 0, width: 0.5, height: 1))
+check("drag zone: top and bottom", zone(1280, 0) == CGRect(x: 0, y: 0, width: 1, height: 1) && zone(1280, 1600) == CGRect(x: 0, y: 0.5, width: 1, height: 0.5))
+check("drag zone: corners", zone(0, 50) == CGRect(x: 0, y: 0, width: 0.5, height: 0.5) && zone(2500, 0) == CGRect(x: 0.5, y: 0, width: 0.5, height: 0.5)
+    && zone(50, 1600) == CGRect(x: 0, y: 0.5, width: 0.5, height: 0.5) && zone(2560, 1550) == CGRect(x: 0.5, y: 0.5, width: 0.5, height: 0.5))
+
 let app = NSApplication.shared
 let keys = HotKeys { _ in }
 check("all shortcuts register", keys.register(shortcuts.map(\.defaultCombo)).isEmpty)
@@ -54,6 +62,9 @@ store.recording = 3
 store.record(press(kVK_F5, []))
 check("function keys work alone", store.combos[3]?.display == "F5")
 check("changes survive relaunch", ShortcutStore(defaults: defaults).combos == store.combos)
+check("drag snapping starts off", !store.dragSnap)
+store.dragSnap = true
+check("drag snapping survives relaunch", ShortcutStore(defaults: defaults).dragSnap)
 if CommandLine.arguments.count > 1 {
     store.recording = 4
     let host = NSHostingView(rootView: SettingsView(store: store))
@@ -70,10 +81,6 @@ if CommandLine.arguments.count > 1 {
 store.restoreDefaults()
 check("restore defaults", ShortcutStore(defaults: defaults).combos == shortcuts.map(\.defaultCombo))
 defaults.removePersistentDomain(forName: suite)
-guard AXIsProcessTrusted() else {
-    print("SKIPPED live window tests: the app running this script needs Accessibility access")
-    exit(failures == 0 ? 0 : 1)
-}
 app.setActivationPolicy(.accessory)
 func spin(_ s: Double = 0.4) { RunLoop.main.run(until: Date(timeIntervalSinceNow: s)) }
 func makeWindow(_ style: NSWindow.StyleMask) -> NSWindow {
@@ -89,8 +96,48 @@ func axFrame(_ w: NSWindow) -> CGRect {
     CGRect(x: w.frame.minX, y: NSScreen.screens[0].frame.maxY - w.frame.maxY, width: w.frame.width, height: w.frame.height)
 }
 
+// Drives the drag handler directly, moving the window the way a real drag would. The pointer is not touched.
+let mover = WindowMover()
+let snapper = DragSnapper(mover: mover)
+var clock = 0.0
+func drag(_ window: NSWindow, to end: CGPoint, resize: Bool = false, still: Bool = false, release: Bool = true) -> DragSnapper.Drop? {
+    let grab = CGPoint(x: axFrame(window).midX, y: axFrame(window).minY + 10)
+    snapper.mouseDown()
+    snapper.mouseDragged(to: grab, time: clock)
+    for _ in 1...4 {
+        clock += 0.1
+        if resize { window.setContentSize(NSSize(width: window.frame.width + 20, height: 420)) }
+        else if !still { window.setFrameOrigin(NSPoint(x: window.frame.minX + 15, y: window.frame.minY + 5)) }
+        spin(0.1)
+        snapper.mouseDragged(to: grab, time: clock)
+    }
+    clock += 0.1
+    snapper.mouseDragged(to: end, time: clock)
+    spin(0.1)
+    let drop = snapper.drop
+    if release { snapper.mouseUp() } else { snapper.mouseDown() }
+    spin()
+    return drop
+}
+let edge = CGPoint(x: NSScreen.screens[0].frame.minX, y: NSScreen.screens[0].frame.midY)
+let probe = makeWindow([.titled, .resizable])
+snapper.isTrusted = { true }
+check("drag: moving to an edge offers a zone", drag(probe, to: edge, release: false)?.unit == CGRect(x: 0, y: 0, width: 0.5, height: 1))
+check("drag: starting a new press clears it", snapper.drop == nil)
+check("drag: window that stays put offers nothing", drag(probe, to: edge, still: true, release: false) == nil)
+check("drag: resizing offers nothing", drag(probe, to: edge, resize: true, release: false) == nil)
+check("drag: mid-screen offers nothing", drag(probe, to: CGPoint(x: edge.x + 500, y: edge.y), release: false) == nil)
+snapper.isTrusted = { false }
+check("drag: nothing without Accessibility access", drag(probe, to: edge, release: false) == nil)
+snapper.isTrusted = { AXIsProcessTrusted() }
+probe.close()
+
+guard AXIsProcessTrusted() else {
+    print("SKIPPED live window tests: the app running this script needs Accessibility access")
+    exit(failures == 0 ? 0 : 1)
+}
 print("accessibility trusted:", AXIsProcessTrusted(), " displays:", WindowMover.displays())
-let mover = WindowMover(), pid = getpid(), displays = WindowMover.displays()
+let pid = getpid(), displays = WindowMover.displays()
 let w = makeWindow([.titled, .resizable, .closable])
 let start = axFrame(w)
 func act(_ x: Action) -> Bool { let r = mover.perform(x, pid: pid); spin(); return r }
@@ -108,6 +155,21 @@ if displays.count > 1 {
     }
 }
 check("live: snap back", act(.snapBack) && near(axFrame(w), start, 3), axFrame(w))
+
+for (i, s) in NSScreen.screens.enumerated() {
+    let full = CGRect(x: s.frame.minX, y: NSScreen.screens[0].frame.maxY - s.frame.maxY, width: s.frame.width, height: s.frame.height)
+    let usable = CGRect(x: s.visibleFrame.minX, y: NSScreen.screens[0].frame.maxY - s.visibleFrame.maxY, width: s.visibleFrame.width, height: s.visibleFrame.height)
+    for (name, x, y, u) in [("left", full.minX, full.midY, CGRect(x: 0, y: 0, width: 0.5, height: 1)),
+                            ("top", full.midX, full.minY, CGRect(x: 0, y: 0, width: 1, height: 1)),
+                            ("lower right", full.maxX - 1, full.maxY - 1, CGRect(x: 0.5, y: 0.5, width: 0.5, height: 0.5))] {
+        w.setFrame(NSRect(x: 200, y: 300, width: 700, height: 450), display: true)
+        spin()
+        let before = axFrame(w)
+        let drop = drag(w, to: CGPoint(x: x, y: y))
+        check("live: drag to \(name) of screen \(i)", drop?.unit == u && near(axFrame(w), Geometry.fraction(u, of: usable)), axFrame(w))
+        check("live: snap back after drag to \(name) of screen \(i)", act(.snapBack) && near(axFrame(w), before, 3), axFrame(w))
+    }
+}
 w.close()
 
 let f = makeWindow([.titled])

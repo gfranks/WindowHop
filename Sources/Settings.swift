@@ -3,6 +3,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @ObservedObject var store: ShortcutStore
+    @State private var macOSTiles = ShortcutStore.macOSTilesOnDrag
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -10,6 +11,8 @@ struct SettingsView: View {
                 row(index)
                 if shortcuts[index].separatorAfter { Divider().padding(.vertical, 4) }
             }
+            Divider().padding(.vertical, 4)
+            dragging
             Divider().padding(.vertical, 4)
             HStack(alignment: .top) {
                 Text(store.message ?? "Click a shortcut, then press the new keys. Delete clears it, Esc cancels.")
@@ -21,6 +24,28 @@ struct SettingsView: View {
         }
         .padding(20)
         .frame(width: 420)
+    }
+
+    private var dragging: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Toggle("Snap windows dragged to a screen edge", isOn: $store.dragSnap)
+            Text("Sides and bottom give halves, corners give quarters, the top fills the screen.")
+                .font(.callout).foregroundStyle(.secondary)
+            if store.dragSnap, macOSTiles {
+                HStack(alignment: .top) {
+                    Text("macOS is tiling dragged windows too. Turn off its “Drag windows to…” tiling options in Desktop & Dock.")
+                        .font(.callout).fixedSize(horizontal: false, vertical: true)
+                    Spacer()
+                    Button("Open…") {
+                        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Desktop-Settings.extension")!)
+                    }
+                    .accessibilityLabel("Open Desktop & Dock settings")
+                }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
+            macOSTiles = ShortcutStore.macOSTilesOnDrag
+        }
     }
 
     private func row(_ index: Int) -> some View {
@@ -57,7 +82,9 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
 
     init(store: ShortcutStore) {
         self.store = store
-        window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(store: store)))
+        let host = NSHostingController(rootView: SettingsView(store: store))
+        host.sizingOptions = .preferredContentSize
+        window = NSWindow(contentViewController: host)
         super.init()
         window.title = "WindowHop Settings"
         window.styleMask = [.titled, .closable]

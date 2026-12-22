@@ -37,3 +37,7 @@ Run `tccutil reset Accessibility local.windowhop`, reopen the app and grant acce
 
 Not included: SizeUp's Spaces shortcuts (macOS has no public API for moving windows between Spaces),
 margins and custom partition sizes.
+
+## License
+
+[MIT](LICENSE)

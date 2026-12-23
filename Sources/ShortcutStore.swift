@@ -1,7 +1,7 @@
 import AppKit
 import Carbon.HIToolbox
 
-/// The user's settings: the hotkey for each entry in `shortcuts` (saved when it differs from the default) and drag snapping.
+/// The user's settings: the hotkey for each entry in `shortcuts` (saved when it differs from the default) and two switches.
 final class ShortcutStore: ObservableObject {
     @Published private(set) var combos: [KeyCombo?]
     @Published private(set) var message: String?
@@ -23,14 +23,23 @@ final class ShortcutStore: ObservableObject {
         }
     }
 
+    @Published var keepLayout: Bool {
+        didSet {
+            defaults.set(keepLayout, forKey: Self.layoutKey)
+            onChange?()
+        }
+    }
+
     var onChange: (() -> Void)?
     private let defaults: UserDefaults
     private static let defaultsKey = "shortcuts"
     private static let dragKey = "dragSnap"
+    private static let layoutKey = "keepLayout"
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         dragSnap = defaults.bool(forKey: Self.dragKey)
+        keepLayout = defaults.bool(forKey: Self.layoutKey)
         let saved = defaults.dictionary(forKey: Self.defaultsKey) as? [String: [Int]] ?? [:]
         combos = shortcuts.map { s in
             guard let v = saved[s.title] else { return s.defaultCombo }

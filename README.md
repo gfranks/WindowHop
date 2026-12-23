@@ -36,6 +36,13 @@ Turn on **Snap windows dragged to a screen edge** in Settings…, then drop a wi
 A preview shows where the window will land. macOS 15 and later tile dragged windows too, so turn off the
 "Drag windows to…" tiling options in System Settings → Desktop & Dock, or both will act on the same drag.
 
+## Keep windows on their display
+
+Displays often disconnect for a moment while waking, and macOS moves their windows to another display.
+Turn on **Put windows back when displays wake or reconnect** in Settings… to have them returned a few seconds later.
+It covers windows on the Spaces that are showing, not minimized or full screen ones.
+To see what it moved: `log show --last 1h --predicate 'subsystem == "local.windowhop"'`.
+
 A beep means the window can't be moved (for example, it is in native full screen).
 
 - `./build.sh` builds and installs to `~/Applications/WindowHop.app`.

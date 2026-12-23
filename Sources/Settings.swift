@@ -14,6 +14,10 @@ struct SettingsView: View {
             Divider().padding(.vertical, 4)
             dragging
             Divider().padding(.vertical, 4)
+            Toggle("Put windows back when displays wake or reconnect", isOn: $store.keepLayout)
+            Text("Returns windows that macOS moved to another display. Takes a few seconds.")
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Divider().padding(.vertical, 4)
             HStack(alignment: .top) {
                 Text(store.message ?? "Click a shortcut, then press the new keys. Delete clears it, Esc cancels.")
                     .font(.callout)
@@ -30,7 +34,7 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 6) {
             Toggle("Snap windows dragged to a screen edge", isOn: $store.dragSnap)
             Text("Sides and bottom give halves, corners give quarters, the top fills the screen.")
-                .font(.callout).foregroundStyle(.secondary)
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if store.dragSnap, macOSTiles {
                 HStack(alignment: .top) {
                     Text("macOS is tiling dragged windows too. Turn off its “Drag windows to…” tiling options in Desktop & Dock.")

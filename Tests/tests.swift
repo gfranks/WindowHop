@@ -29,6 +29,69 @@ check("drag zone: top and bottom", zone(1280, 0) == CGRect(x: 0, y: 0, width: 1,
 check("drag zone: corners", zone(0, 50) == CGRect(x: 0, y: 0, width: 0.5, height: 0.5) && zone(2500, 0) == CGRect(x: 0.5, y: 0, width: 0.5, height: 0.5)
     && zone(50, 1600) == CGRect(x: 0, y: 0.5, width: 0.5, height: 0.5) && zone(2560, 1550) == CGRect(x: 0.5, y: 0.5, width: 0.5, height: 0.5))
 
+// Two displays, one below the other, with the lower one dropping out the way it does on wake.
+let upper = DisplayInfo(uuid: "U", full: CGRect(x: 0, y: 0, width: 3440, height: 1440), usable: CGRect(x: 0, y: 30, width: 3440, height: 1410))
+let lower = DisplayInfo(uuid: "L", full: CGRect(x: 518, y: 1440, width: 2560, height: 1600), usable: CGRect(x: 518, y: 1470, width: 2560, height: 1570))
+let term = WindowInfo(id: 1, pid: 1, app: "Term", frame: CGRect(x: 518, y: 1470, width: 2560, height: 506))
+let web = WindowInfo(id: 2, pid: 2, app: "Web", frame: CGRect(x: 0, y: 30, width: 1720, height: 1331))
+func at(_ w: WindowInfo, _ x: CGFloat, _ y: CGFloat) -> WindowInfo {
+    WindowInfo(id: w.id, pid: w.pid, app: w.app, frame: CGRect(x: x, y: y, width: w.frame.width, height: w.frame.height))
+}
+final class FakeDesk {
+    var displays = [upper, lower], windows = [term, web], queue: [(Double, () -> Void)] = [], now = 0.0, moved = 0
+    lazy var keeper: LayoutKeeper = {
+        let k = LayoutKeeper(mover: WindowMover())
+        k.displays = { self.displays }
+        k.windows = { self.windows }
+        k.schedule = { self.queue.append((self.now + $0, $1)) }
+        k.restore = { w, target, _ in
+            self.moved += 1
+            self.windows = self.windows.map { $0.id == w.id ? WindowInfo(id: w.id, pid: w.pid, app: w.app, frame: target) : $0 }
+            return true
+        }
+        k.begin()
+        return k
+    }()
+    func advance(_ s: Double) {
+        now += s
+        let due = queue.filter { $0.0 <= now }
+        queue.removeAll { $0.0 <= now }
+        due.sorted { $0.0 < $1.0 }.forEach { $0.1() }
+    }
+}
+var desk = FakeDesk()
+desk.keeper.displaysSlept()
+desk.keeper.displaysWoke()
+for _ in 1...3 {
+    desk.displays = [upper]; desk.windows = [at(term, 0, 30), web]; desk.keeper.displaysChanged(); desk.advance(1); desk.keeper.tick()
+    desk.displays = [upper, lower]; desk.keeper.displaysChanged(); desk.advance(1); desk.keeper.tick()
+}
+check("layout: waits while a display flaps", desk.moved == 0)
+desk.advance(3)
+check("layout: window returns to its display", desk.windows == [term, web] && desk.moved == 1, desk.windows)
+desk.windows[0] = at(term, 0, 30)
+desk.advance(3)
+check("layout: puts back a window that moves again late", desk.windows == [term, web])
+desk.advance(5)
+desk.windows[0] = at(term, 100, 200)
+desk.keeper.tick(); desk.advance(20)
+check("layout: leaves windows the user moves alone", desk.windows[0] == at(term, 100, 200) && !desk.keeper.settling)
+desk.keeper.displaysSlept(); desk.windows[0] = term; desk.keeper.displaysWoke(); desk.advance(3)
+check("layout: remembers where the user put it", desk.windows[0].frame.origin == CGPoint(x: 100, y: 200))
+
+desk = FakeDesk()
+_ = desk.keeper
+desk.displays = [upper]; desk.windows[0] = at(term, 0, 30)
+desk.keeper.tick(); desk.advance(60); desk.keeper.tick()
+desk.displays = [upper, lower]; desk.keeper.tick(); desk.advance(4)
+check("layout: works after a long disconnect and without notifications", desk.windows == [term, web])
+desk = FakeDesk()
+desk.keeper.displaysSlept(); desk.windows[0] = at(term, 0, 30); desk.keeper.tick(); desk.keeper.displaysChanged(); desk.advance(60)
+check("layout: nothing happens while asleep", desk.moved == 0)
+let shifted = DisplayInfo(uuid: "L", full: lower.full.offsetBy(dx: -518, dy: 0), usable: lower.usable.offsetBy(dx: -518, dy: 0))
+let after = LayoutKeeper.moves(from: LayoutKeeper.spots([term], on: [upper, lower]), windows: [at(term, 0, 30)], displays: [upper, shifted])
+check("layout: follows a display that comes back elsewhere", after.first?.1.origin == CGPoint(x: 0, y: 1470))
+
 let app = NSApplication.shared
 let keys = HotKeys { _ in }
 check("all shortcuts register", keys.register(shortcuts.map(\.defaultCombo)).isEmpty)
@@ -42,6 +105,9 @@ let suite = "local.windowhop.tests"
 let defaults = UserDefaults(suiteName: suite)!
 defaults.removePersistentDomain(forName: suite)
 let store = ShortcutStore(defaults: defaults)
+let real = LayoutKeeper(mover: WindowMover())
+check("layout: reads the real displays and windows", real.displays().count == NSScreen.screens.count && Set(LayoutKeeper.key(real.displays())).count == NSScreen.screens.count
+    && !real.windows().isEmpty && LayoutKeeper.moves(from: LayoutKeeper.spots(real.windows(), on: real.displays()), windows: real.windows(), displays: real.displays()).isEmpty)
 check("starts with defaults", store.combos == shortcuts.map(\.defaultCombo))
 check("displays combo", store.combos[0]?.display == "⌃⌥←" && store.combos[10]?.display == "⌃⌥⌘M", store.combos[10]?.display ?? "nil")
 store.recording = 1
@@ -62,7 +128,9 @@ store.recording = 3
 store.record(press(kVK_F5, []))
 check("function keys work alone", store.combos[3]?.display == "F5")
 check("changes survive relaunch", ShortcutStore(defaults: defaults).combos == store.combos)
-check("drag snapping starts off", !store.dragSnap)
+check("switches start off", !store.dragSnap && !store.keepLayout)
+store.keepLayout = true
+check("keeping the layout survives relaunch", ShortcutStore(defaults: defaults).keepLayout)
 store.dragSnap = true
 check("drag snapping survives relaunch", ShortcutStore(defaults: defaults).dragSnap)
 if CommandLine.arguments.count > 1 {

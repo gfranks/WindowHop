@@ -1,6 +1,10 @@
 import AppKit
 import ApplicationServices
 
+/// Private, but the only way to tell apart two windows of one app with the same frame.
+@_silgen_name("_AXUIElementGetWindow")
+private func _AXUIElementGetWindow(_ element: AXUIElement, _ id: UnsafeMutablePointer<CGWindowID>) -> AXError
+
 final class WindowMover {
     private struct History { let window: AXUIElement; let original: CGRect; let last: CGRect }
     private var history: [History] = []
@@ -61,6 +65,20 @@ final class WindowMover {
         guard let result = withoutAnimation(app, { move(window, to: target, within: display, resizable: resizable) }) else { return false }
         remember(window, action: .fill(unit), before: before, after: result)
         return true
+    }
+
+    /// Puts a window back at `target` after displays changed. Leaves Snap Back's memory alone.
+    func restore(_ info: WindowInfo, to target: CGRect, within bounds: CGRect) -> Bool {
+        guard AXIsProcessTrusted() else { return false }
+        let app = AXUIElementCreateApplication(info.pid)
+        AXUIElementSetMessagingTimeout(app, 1)
+        let window = (value(app, kAXWindowsAttribute) as? [AXUIElement] ?? []).first {
+            var id: CGWindowID = 0
+            return _AXUIElementGetWindow($0, &id) == .success && id == info.id
+        }
+        guard let window, bool(window, "AXFullScreen") != true else { return false }
+        let resizable = isSettable(window, kAXSizeAttribute)
+        return withoutAnimation(app) { move(window, to: target, within: bounds, resizable: resizable) } != nil
     }
 
     /// Usable area of every display (menu bar and Dock excluded), left to right.

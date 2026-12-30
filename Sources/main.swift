@@ -4,7 +4,6 @@ import ServiceManagement
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let mover = WindowMover()
     private lazy var dragSnapper = DragSnapper(mover: mover)
-    private lazy var layoutKeeper = LayoutKeeper(mover: mover)
     private var hotKeys: HotKeys!
     private var statusItem: NSStatusItem!
     private let store = ShortcutStore()
@@ -27,7 +26,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func applySettings() {
         dragSnapper.isEnabled = store.dragSnap
-        layoutKeeper.isEnabled = store.keepLayout
         if store.recording != nil {
             hotKeys.unregisterAll()
         } else {
